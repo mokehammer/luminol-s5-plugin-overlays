@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.s5p binary
+*.bin binary
+legacy/fmtfac/source/fmtfac.c -text
+legacy/fmtfac/source/fmtfac_shell.h -text
