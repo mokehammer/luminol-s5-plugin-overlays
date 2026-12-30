@@ -1,0 +1,1020 @@
+--- a/plugins/lut17.c
++++ b/plugins/lut17.c
+@@ -32,14 +32,28 @@
+     TRANSLATION("lut.hud.bypass",           S5_LANG_ZH, "直通"),
+     TRANSLATION("lut.hud.check_err",        S5_LANG_EN, "Check Err"),
+     TRANSLATION("lut.hud.check_err",        S5_LANG_ZH, "校验失败"),
++    TRANSLATION("lut.hud.str_lut1",         S5_LANG_EN, "LUT1 Strength"),
++    TRANSLATION("lut.hud.str_lut1",         S5_LANG_ZH, "LUT1强度"),
++    TRANSLATION("lut.hud.str_lut2",         S5_LANG_EN, "LUT2 Strength"),
++    TRANSLATION("lut.hud.str_lut2",         S5_LANG_ZH, "LUT2强度"),
++    TRANSLATION("lut.hud.str_total",        S5_LANG_EN, "Total Strength"),
++    TRANSLATION("lut.hud.str_total",        S5_LANG_ZH, "总强度"),
+     TRANSLATION("lut.hud.strength",         S5_LANG_EN, "Strength"),
+     TRANSLATION("lut.hud.strength",         S5_LANG_ZH, "强度"),
++    TRANSLATION("lut.hud.target_lut1",      S5_LANG_EN, "LUT1"),
++    TRANSLATION("lut.hud.target_lut1",      S5_LANG_ZH, "LUT1滤镜"),
++    TRANSLATION("lut.hud.target_lut2",      S5_LANG_EN, "LUT2"),
++    TRANSLATION("lut.hud.target_lut2",      S5_LANG_ZH, "LUT2滤镜"),
++    TRANSLATION("lut.hud.target_total",     S5_LANG_EN, "Total"),
++    TRANSLATION("lut.hud.target_total",     S5_LANG_ZH, "总强度"),
+     TRANSLATION("lut.hud.wrong_style",      S5_LANG_EN, "  Wrong Style"),
+     TRANSLATION("lut.hud.wrong_style",      S5_LANG_ZH, "  格调不符"),
+     TRANSLATION("lut.item.dither",          S5_LANG_EN, "Bayer Dither"),
+     TRANSLATION("lut.item.dither",          S5_LANG_ZH, "Bayer防断层"),
+     TRANSLATION("lut.item.enable",          S5_LANG_EN, "Enable SOOC LUT"),
+     TRANSLATION("lut.item.enable",          S5_LANG_ZH, "启用直出LUT"),
++    TRANSLATION("lut.item.lut2",            S5_LANG_EN, "Second LUT"),
++    TRANSLATION("lut.item.lut2",            S5_LANG_ZH, "第二LUT"),
+     TRANSLATION("lut.item.lv",              S5_LANG_EN, "Live Preview"),
+     TRANSLATION("lut.item.lv",              S5_LANG_ZH, "实时预览"),
+     TRANSLATION("lut.item.mode",            S5_LANG_EN, "Active LUT"),
+@@ -48,6 +62,10 @@
+     TRANSLATION("lut.item.picker",          S5_LANG_ZH, "快捷选择器"),
+     TRANSLATION("lut.item.rescan",          S5_LANG_EN, "Rescan LUTs"),
+     TRANSLATION("lut.item.rescan",          S5_LANG_ZH, "刷新LUT列表"),
++    TRANSLATION("lut.item.s1",              S5_LANG_EN, "LUT1 Strength"),
++    TRANSLATION("lut.item.s1",              S5_LANG_ZH, "LUT1强度"),
++    TRANSLATION("lut.item.s2",              S5_LANG_EN, "LUT2 Strength"),
++    TRANSLATION("lut.item.s2",              S5_LANG_ZH, "LUT2强度"),
+     TRANSLATION("lut.item.smp",             S5_LANG_EN, "Multi-Core SMP"),
+     TRANSLATION("lut.item.smp",             S5_LANG_ZH, "多核SMP加速"),
+     TRANSLATION("lut.item.stamp",           S5_LANG_EN, "Date Stamp"),
+@@ -308,8 +326,12 @@
+ /* User-configurable settings (auto-persisted via DevKit UI KV) */
+ static int32_t          s_enabled     = 1;
+ static uint8_t          s_catalog_deferred = 0u;
+-static int32_t          s_mode        = 1;   /* 0=OFF, 1..s_catalog_cnt = active SD LUT */
+-static int32_t          s_strength    = 100; /* 0..100% */
++static volatile uint8_t s_restore_pending = 1u; /* restore once after Core config replay */
++static int32_t          s_mode        = MODE_OFF; /* hydrated after config replay; never guess the first catalog entry */
++static int32_t          s_lut2_sel    = 0;   /* 0=off, 1..catalog_cnt = second stage / standalone when LUT1 is OFF */
++static int32_t          s_lut1_str    = 100; /* LUT1 stage strength, meaningful when LUT1 is active */
++static int32_t          s_lut2_str    = 100; /* LUT2 stage strength; used for dual-compose or standalone LUT2 */
++static int32_t          s_strength    = 100; /* 0..100% overall output strength */
+ static int32_t          s_dither      = 1; /* 4x4 Bayer ordered dithering (auto-strong on V-Log) */
+ static int32_t          s_all_styles  = LUT_APPLY_ALL; /* 生效格调: LUT_APPLY_* */
+ static int32_t          s_lv_sync     = 0;   /* Optional Live View ISP 0xBEEF sync (default OFF) */
+@@ -321,8 +343,18 @@
+ static S5UiHandle       s_hud_h       = S5_UI_INVALID_HANDLE;
+ static S5KeyHandle      s_key_h       = S5_KEY_INVALID_HANDLE;
+ static S5KeyHandle      s_act_h       = S5_KEY_INVALID_HANDLE;
+-static uint8_t          s_picker_open = 0u;
++static volatile uint8_t s_picker_open = 0u;
+ static uint16_t         s_picker_scroll = 0u;
++/* Hotkey 3-state: 0=idle, 1=overlay edits LUT1, 2=overlay edits LUT2, 3rd press = OFF */
++static int32_t          s_picker_step = 0;
++static int32_t          s_picker_target = 0;   /* 0 = LUT1 (s_mode), 1 = LUT2 (s_lut2_sel), 2 = total strength */
++
++/* Closing/cancelling the overlay must restart the Fn shortcut sequence at LUT1. */
++static void lut17_picker_reset_cycle(void) {
++    s_picker_open   = 0u;
++    s_picker_step   = 0;
++    s_picker_target = 0;
++}
+ 
+ /* Runtime telemetry & shared Photo Pipeline SDK state (LV / SMP) */
+ static uint8_t          s_lut_ready    = 0u;
+@@ -346,6 +378,12 @@
+ static uint32_t         s_labidx_crc     = 0u;
+ static uint8_t          s_tab_seen       = 0u;
+ static volatile uint8_t s_rescan_due     = 0u;
++
++/* Quick-picker edits bypass the normal menu-close cfg_save path. Coalesce
++ * wheel/dial changes and commit from uiTSK while SD is mounted. */
++enum { LUT_PICKER_SAVE_IDLE = 0, LUT_PICKER_SAVE_PENDING, LUT_PICKER_SAVE_RETRY };
++static volatile uint8_t s_picker_save = LUT_PICKER_SAVE_IDLE;
++static volatile uint32_t s_picker_save_ms = 0u;
+ 
+ static S5ProfSession    s_cur_prof;
+ static S5LvLutState     s_lv;
+@@ -749,10 +787,16 @@
+ }
+ 
+ /* Tag of the selected LUT (LUT_STYLE_NONE when off / untagged) */
++static int32_t lut17_effective_index(void) {
++    int32_t idx = (s_mode > 0) ? s_mode : s_lut2_sel;
++    if (!s_catalog || idx <= 0 || (uint32_t)idx > s_catalog_cnt)
++        return 0;
++    return idx;
++}
++
+ static uint8_t lut17_active_lut_style(void) {
+-    if (!s_catalog || s_mode <= 0 || (uint32_t)s_mode > s_catalog_cnt)
+-        return LUT_STYLE_NONE;
+-    return s_catalog[s_mode - 1].style;
++    int32_t idx = lut17_effective_index();
++    return idx ? s_catalog[idx - 1].style : LUT_STYLE_NONE;
+ }
+ 
+ /* 生效格调 gate: should the active LUT be applied while the camera is in Photo Style ps? */
+@@ -764,7 +808,7 @@
+ }
+ 
+ static int lv_lut_should_enable(uint32_t style) {
+-    return s_lv_sync && s_enabled && s_mode != MODE_OFF &&
++    return s_lv_sync && s_enabled && s_lut_ready &&
+            s_strength > 0 && s_beef_ready &&
+            s5_lv_lut_beef_valid(&s_lv) &&
+            lut17_style_allows((uint8_t)style);
+@@ -2103,8 +2147,9 @@
+             npos--;
+         name[npos] = '\0';
+ 
+-        if (npos == 0u && s_catalog && s_mode > 0 && (uint32_t)(s_mode - 1) < s_catalog_cnt) {
+-            const char *fn = s_catalog[s_mode - 1].fname;
++        if (npos == 0u && s_catalog) {
++            int32_t eidx = lut17_effective_index();
++            const char *fn = eidx ? s_catalog[eidx - 1].fname : "";
+             for (uint32_t i = 0u; fn[i] != '\0' && fn[i] != '.' && npos + 1u < sizeof(name); ++i)
+                 name[npos++] = fn[i];
+             name[npos] = '\0';
+@@ -2163,6 +2208,233 @@
+     }
+ }
+ 
++/* Dual-LUT composition tables/state are declared with the other LUT17 state above. */
++
++/* out = val*a + id*(256-a), Q8 */
++static inline uint32_t blend_id(uint32_t val, uint32_t id, uint32_t alpha)
++{
++    return ((val * alpha + id * (256u - alpha) + 128u) >> 8) & 0xFFu;
++}
++
++static uint32_t alpha_q8(int32_t pct)
++{
++    if (pct <= 0) return 0u;
++    if (pct >= 100) return 256u;
++    return (uint32_t)((pct * 256 + 50) / 100);
++}
++
++/* LUT1 OFF + LUT2 selected: blend LUT2 raw table toward identity using LUT2强度. */
++static void lut17_blend_standalone_second(uint32_t grid, uint32_t alpha) {
++    if (!s_lut_buf || alpha >= 256u) return;
++    uint32_t inv = 256u - alpha;
++    uint32_t idx = 0u;
++    uint32_t sh = (grid == 33u) ? 3u : 4u;
++    for (uint32_t cr_i = 0u; cr_i < grid; ++cr_i) {
++        uint32_t id_cr = (cr_i == grid - 1u) ? 255u : (cr_i << sh);
++        for (uint32_t cb_i = 0u; cb_i < grid; ++cb_i) {
++            uint32_t id_cb = (cb_i == grid - 1u) ? 255u : (cb_i << sh);
++            for (uint32_t y_i = 0u; y_i < grid; ++y_i) {
++                uint32_t id_y = (y_i == grid - 1u) ? 255u : (y_i << sh);
++                uint32_t raw = s_lut_buf->ycbcr_raw[idx];
++                uint32_t ry = raw & 0xFFu, rcb = (raw >> 8) & 0xFFu, rcr = (raw >> 16) & 0xFFu;
++                uint32_t oy = (ry * alpha + id_y * inv + 128u) >> 8;
++                uint32_t ocb = (rcb * alpha + id_cb * inv + 128u) >> 8;
++                uint32_t ocr = (rcr * alpha + id_cr * inv + 128u) >> 8;
++                s_lut_buf->ycbcr_raw[idx++] = (oy & 0xFFu) | ((ocb & 0xFFu) << 8) | ((ocr & 0xFFu) << 16);
++            }
++        }
++    }
++}
++
++static void apply_current_mode(void);   /* fwd: recompose on change */
++static void lut17_invalidate_hud(void);  /* fwd: refresh live HUD after recomposition */
++
++/* v3 fix: the UI copies an item's S5UiItemSpec by value when registering it. The
++ * legacy ENUM item was registered before the deferred SD catalog scan, so its
++ * copied enum_count stayed 1 and every click wrapped back to "off". Use the same
++ * INT + format_val mechanism as the existing first-LUT selector instead. */
++static void lut17_set_stage_strength(int32_t *dst, int32_t v) {
++    if (!lut17_reconfig_enter())
++        return;
++    if (s_catalog_deferred) {
++        s_catalog_deferred = 0u;
++        scan_sd_luts();
++    }
++    if (v < 0) v = 0;
++    if (v > 100) v = 100;
++    if (*dst != v) {
++        *dst = v;
++        apply_current_mode();
++        if (!s_unloading)
++            lut17_invalidate_hud();
++    }
++    lut17_reconfig_leave();
++}
++
++static void set_lut2(void *ctx, int32_t v) {
++    (void)ctx;
++    if (!lut17_reconfig_enter())
++        return;
++    if (s_catalog_deferred) {
++        s_catalog_deferred = 0u;
++        scan_sd_luts();
++    }
++    if (s_catalog_cnt == 0u)
++        v = 0;
++    else if (v < 0)
++        v = (int32_t)s_catalog_cnt;   /* wrap left from off to last real LUT */
++    else if (v > (int32_t)s_catalog_cnt)
++        v = 0;                        /* wrap right past last real LUT to off */
++    if (v != s_lut2_sel) {
++        s_lut2_sel = v;
++        apply_current_mode();
++        if (!s_unloading)
++            lut17_invalidate_hud();
++    }
++    lut17_reconfig_leave();
++}
++
++/* These two callbacks always target their own stage state. The declarative UI
++ * supplies .ctx, but the live-view picker calls them with ctx=0; never turn
++ * that context into a data pointer (r3 dereferenced NULL from left/right). */
++static void set_lut1_str(void *ctx, int32_t v)
++{ (void)ctx; lut17_set_stage_strength(&s_lut1_str, v); }
++static void set_lut2_str(void *ctx, int32_t v)
++{ (void)ctx; lut17_set_stage_strength(&s_lut2_str, v); }
++
++/* Mirror format_mode(): "idx/count  title" straight from the shared catalog,
++ * so the second selector reads exactly like the first one. */
++static void format_lut2(void *ctx, char *buf, uint32_t max_len)
++{
++    (void)ctx;
++    uint32_t pos = 0u;
++    if (s_catalog_cnt == 0u) {
++        str_copy(buf, "无可用LUT", max_len);
++        return;
++    }
++    if (s_lut2_sel <= 0) {
++        str_copy(buf, "关闭", max_len);
++        return;
++    }
++    uint32_t idx = (uint32_t)s_lut2_sel;
++    if (idx > s_catalog_cnt)
++        idx = s_catalog_cnt;
++    str_append_u32(buf, &pos, max_len, idx);
++    str_append(buf, &pos, max_len, "/");
++    str_append_u32(buf, &pos, max_len, s_catalog_cnt);
++    str_append(buf, &pos, max_len, " ");
++    const S5LutEntry *e = &s_catalog[idx - 1u];
++    str_append(buf, &pos, max_len, e->title[0] ? e->title : e->fname);
++}
++
++static inline uint32_t l255(uint32_t a, uint32_t b, uint32_t w)
++{
++    return (a * (255u - w) + b * w + 127u) / 255u;
++}
++
++static uint32_t ycbcr_sample3(const uint32_t *t, uint32_t g,
++                              uint32_t y, uint32_t cb, uint32_t cr)
++{
++    const uint32_t maxc = g - 1u;
++    const uint32_t py = y * maxc, pcb = cb * maxc, pcr = cr * maxc;
++    const uint32_t y0 = py / 255u, cb0 = pcb / 255u, cr0 = pcr / 255u;
++    const uint32_t y1 = (y0 < maxc) ? y0 + 1u : maxc;
++    const uint32_t cb1 = (cb0 < maxc) ? cb0 + 1u : maxc;
++    const uint32_t cr1 = (cr0 < maxc) ? cr0 + 1u : maxc;
++    const uint32_t wy = py % 255u, wcb = pcb % 255u, wcr = pcr % 255u;
++    const uint32_t gg = g * g;
++
++    const uint32_t i000 = cr0 * gg + cb0 * g + y0;
++    const uint32_t i001 = cr0 * gg + cb0 * g + y1;
++    const uint32_t i010 = cr0 * gg + cb1 * g + y0;
++    const uint32_t i011 = cr0 * gg + cb1 * g + y1;
++    const uint32_t i100 = cr1 * gg + cb0 * g + y0;
++    const uint32_t i101 = cr1 * gg + cb0 * g + y1;
++    const uint32_t i110 = cr1 * gg + cb1 * g + y0;
++    const uint32_t i111 = cr1 * gg + cb1 * g + y1;
++
++    uint32_t out = 0u;
++    for (uint32_t sh = 0u; sh < 24u; sh += 8u) {
++        const uint32_t c000 = (t[i000] >> sh) & 0xFFu;
++        const uint32_t c001 = (t[i001] >> sh) & 0xFFu;
++        const uint32_t c010 = (t[i010] >> sh) & 0xFFu;
++        const uint32_t c011 = (t[i011] >> sh) & 0xFFu;
++        const uint32_t c100 = (t[i100] >> sh) & 0xFFu;
++        const uint32_t c101 = (t[i101] >> sh) & 0xFFu;
++        const uint32_t c110 = (t[i110] >> sh) & 0xFFu;
++        const uint32_t c111 = (t[i111] >> sh) & 0xFFu;
++
++        const uint32_t a0 = l255(l255(c000, c001, wy), l255(c010, c011, wy), wcb);
++        const uint32_t a1 = l255(l255(c100, c101, wy), l255(c110, c111, wy), wcb);
++        out |= l255(a0, a1, wcr) << sh;
++    }
++    return out;
++}
++
++/* Loads B, composes B(A(x)) into s_lut_buf, restores A's grid. 0 on failure. */
++static int compose_second_lut(uint32_t a_grid, uint32_t b_idx0)
++{
++    if (!s_lut_buf || !s_api || !s_api->heap_alloc || !s_api->heap_free)
++        return 0;
++    if (a_grid != 17u && a_grid != 33u)
++        return 0;
++
++    const uint32_t an = a_grid * a_grid * a_grid;
++    uint32_t *a_tab = (uint32_t *)s_api->heap_alloc(an * 4u, 64u);
++    if (!a_tab)
++        return 0;
++    /* rebuild_active_lut() regenerates ycbcr from ycbcr_raw, so the composition
++     * MUST be written into ycbcr_raw (pristine cache), not ycbcr (output). */
++    for (uint32_t i = 0u; i < an; ++i)
++        a_tab[i] = s_lut_buf->ycbcr_raw[i];
++
++    if (!load_catalog_s5l(b_idx0)) {
++        s_api->heap_free(a_tab);
++        return 0;
++    }
++
++    uint32_t bg = s_lut_grid;
++    if (bg != 17u && bg != 33u)
++        bg = 33u;
++    const uint32_t *bt = s_lut_buf->ycbcr_raw;
++    const uint32_t a1 = alpha_q8(s_lut1_str);
++    const uint32_t a2 = alpha_q8(s_lut2_str);
++    const uint32_t sh = (a_grid == 33u) ? 3u : 4u;
++    const uint32_t gg = a_grid * a_grid;
++
++    for (uint32_t i = 0u; i < an; ++i) {
++        /* identity YCbCr of this node = the "no LUT" value at that grid point */
++        const uint32_t cri = i / gg, cbi = (i / a_grid) % a_grid, yi = i % a_grid;
++        const uint32_t idy = (yi == a_grid - 1u) ? 255u : (yi << sh);
++        const uint32_t idcb = (cbi == a_grid - 1u) ? 255u : (cbi << sh);
++        const uint32_t idcr = (cri == a_grid - 1u) ? 255u : (cri << sh);
++
++        /* Stage 1: A pulled toward identity by LUT1强度 */
++        const uint32_t av = a_tab[i];
++        const uint32_t ay = blend_id(av & 0xFFu, idy, a1);
++        const uint32_t acb = blend_id((av >> 8) & 0xFFu, idcb, a1);
++        const uint32_t acr = blend_id((av >> 16) & 0xFFu, idcr, a1);
++
++        /* Stage 2: B applied on A, then pulled toward A by LUT2强度 */
++        const uint32_t bv = ycbcr_sample3(bt, bg, ay, acb, acr);
++        const uint32_t oy = blend_id(bv & 0xFFu, ay, a2);
++        const uint32_t ocb = blend_id((bv >> 8) & 0xFFu, acb, a2);
++        const uint32_t ocr = blend_id((bv >> 16) & 0xFFu, acr, a2);
++
++        a_tab[i] = oy | (ocb << 8) | (ocr << 16);
++    }
++    for (uint32_t i = 0u; i < an; ++i)
++        s_lut_buf->ycbcr_raw[i] = a_tab[i];
++    s_lut_grid = (uint8_t)a_grid;
++    /* The Live View 0xBEEF table is embedded per-file; after loading B it holds
++     * B's 9^3 table, so the viewfinder would show LUT2 alone. Drop the flag so
++     * rebuild_beef9_active() derives the 9^3 preview table from the COMPOSED
++     * 33^3 table instead. */
++    s_lut_buf->hdr.flags &= ~S5L_FLAG_BEEF9;
++    s_api->heap_free(a_tab);
++    return 1;
++}
++
+ static void apply_current_mode(void) {
+     lut17_drain_cdu_for_reconfig();
+     s_lut_ready    = 0u;
+@@ -2180,20 +2452,43 @@
+         return;
+     }
+ 
+-    if (s_mode == MODE_OFF) {
++    int32_t primary = s_mode;
++    int32_t second  = s_lut2_sel;
++    int primary_ok = (primary >= 1 && (uint32_t)primary <= s_catalog_cnt);
++    int second_ok  = (second  >= 1 && (uint32_t)second  <= s_catalog_cnt);
++
++    /* Original PR84 early-returned whenever LUT1 was OFF. That made a selected
++     * LUT2 inert unless LUT1 happened to be enabled. Treat LUT2 as the sole
++     * active stage when LUT1 is OFF; when both are selected keep B(A) composition. */
++    if (!primary_ok && !second_ok) {
+         s_active_title[0] = '\0';
+         lut17_sync_photo_state();
+         sync_liveview_isp();
+         return;
+     }
+ 
+-    if (s_mode > (int32_t)s_catalog_cnt)
+-        s_mode = (int32_t)s_catalog_cnt;
+-    if (s_mode < 1)
+-        s_mode = 1;
+-
+-    if (load_catalog_s5l((uint32_t)(s_mode - 1))) {
++    if (primary_ok) {
++        if (load_catalog_s5l((uint32_t)(primary - 1))) {
++            s_lut_ready = 1u;
++            const uint8_t ga = s_lut_grid;
++            /* Compose FIRST, so the JPEG table AND the Live View 0xBEEF table are
++             * both rebuilt from the composed result (rebuild_active_lut() bakes LV). */
++            if (second_ok && second != primary &&
++                compose_second_lut((uint32_t)ga, (uint32_t)(second - 1))) {
++                str_copy(s_active_title, "双LUT", sizeof(s_active_title));
++            }
++            rebuild_active_lut();
++            s5_dmb_sy();
++        } else {
++            s_lut_ready = 0u;
++            s_active_title[0] = '\0';
++        }
++    } else if (load_catalog_s5l((uint32_t)(second - 1))) {
++        /* Standalone LUT2: its own stage table is the base; LUT2强度 applies to
++         * that stage, total strength still applies overall in rebuild_active_lut. */
+         s_lut_ready = 1u;
++        uint32_t grid = (s_lut_grid == 33u) ? 33u : 17u;
++        lut17_blend_standalone_second(grid, alpha_q8(s_lut2_str));
+         rebuild_active_lut();
+         s5_dmb_sy();
+     } else {
+@@ -4325,7 +4620,7 @@
+     s_rescan_due        = 0u;
+     s_enabled           = 0;
+     s_lv_sync           = 0;
+-    s_picker_open       = 0u;
++    lut17_picker_reset_cycle();
+     s_hud_h             = S5_UI_INVALID_HANDLE;
+     s_smp.shutting_down = 1u;
+     s_smp.running       = 0u;
+@@ -4455,6 +4750,8 @@
+ }
+ 
+ static void lut17_restore_active_lut_kv(void);
++static void lut17_commit_picker(uint32_t now_ms);
++static void lut17_boot_hydrate_cb(void *ctx);
+ 
+ static void set_enabled(void *ctx, int32_t v) {
+     (void)ctx;
+@@ -4462,15 +4759,19 @@
+     int32_t prev = s_enabled;
+     int ui_open = (s_api && s_api->ui_is_open && s_api->ui_is_open()) ? 1 : 0;
+     s_enabled = nv;
+-    if (nv && s_catalog_deferred) {
++    if (nv && s_restore_pending) {
+         if (!ui_open) {
+-            /* Boot-time KV replay: keep deferred for on_config_ready() -> s5_sched PRIO_HIGH! */
++            /* Boot-time KV replay: leave restore to on_config_ready() after all
++             * persisted items (notably _ui.60/set_lut2) have been replayed. */
+             return;
+         }
+         if (lut17_reconfig_enter()) {
+-            s_catalog_deferred = 0u;
+-            scan_sd_luts();
++            if (s_catalog_deferred) {
++                s_catalog_deferred = 0u;
++                scan_sd_luts();
++            }
+             lut17_restore_active_lut_kv();
++            s_restore_pending = 0u;
+             apply_current_mode();
+             lut17_reconfig_leave();
+         }
+@@ -4510,6 +4811,7 @@
+         s_catalog_deferred = 0u;
+         scan_sd_luts();
+         lut17_restore_active_lut_kv();
++        s_restore_pending = 0u;
+         if (s_enabled)
+             apply_current_mode();
+         if (!s_unloading && s_api && s_api->ui_invalidate &&
+@@ -4580,6 +4882,11 @@
+ /* Safe s5_sched periodic timer (50 ms): executes deferred SD LUT rescan outside OSD render priority */
+ static void lut17_timer_cb(void *ctx, uint32_t now_ms) {
+     (void)ctx;
++    /* Defensive fallback: never leave default/last-RAM selection visible if the
++     * Core deferred queue lost our boot hydration job. uiTSK-safe and idempotent. */
++    if (s_enabled && s_restore_pending && !s_unloading)
++        lut17_boot_hydrate_cb(0);
++    lut17_commit_picker(now_ms);
+     if (s_rescan_due && !s_unloading) {
+         if (lut17_reconfig_try_enter()) {
+             s_rescan_due = 0u;
+@@ -4605,8 +4912,10 @@
+ }
+ 
+ static void lut17_save_active_lut_kv(void) {
+-    if (!s_api || s_kv == S5_KV_INVALID_HANDLE || !s_api->kv_set_str)
+-        return;
++    if (!s_api || s_unloading)
++        return;
++    /* Always write the actual selected catalog identity. Empty is an explicit
++     * pass-through choice (including the quick picker), not "no preference". */
+     char val[S5_DIR_NAME_MAX + 4u];
+     val[0] = '\0';
+     if (s_mode > 0 && s_catalog && (uint32_t)s_mode <= s_catalog_cnt) {
+@@ -4614,23 +4923,28 @@
+         str_append(val, &pos, sizeof(val), (s_catalog[s_mode - 1].drv == 0u) ? "A:" : "B:");
+         str_append(val, &pos, sizeof(val), s_catalog[s_mode - 1].fname);
+     }
+-    (void)s_api->kv_set_str(s_kv, "active_lut", val);
++    if (s_kv == S5_KV_INVALID_HANDLE || !s_api->kv_set_str ||
++        s_api->kv_set_str(s_kv, "active_lut", val) != S5_KV_OK) {
++        if (s_api->ui_toast)
++            s_api->ui_toast("LUT 选择保存失败", 1600u);
++        return;
++    }
+     if (s_api->ui_mark_cfg_dirty)
+         s_api->ui_mark_cfg_dirty();
+ }
+ 
+ static void lut17_restore_active_lut_kv(void) {
+-    s_mode = (s_catalog_cnt > 0u) ? 1 : MODE_OFF;
+-    if (!s_api || s_kv == S5_KV_INVALID_HANDLE)
++    /* Search the full catalog regardless of style. A missing file or a read
++     * error keeps grading OFF rather than silently selecting the first LUT. */
++    s_mode = MODE_OFF;
++    if (!s_api || s_kv == S5_KV_INVALID_HANDLE || !s_api->kv_get_str)
+         return;
+     char saved[S5_DIR_NAME_MAX + 4u];
+     saved[0] = '\0';
+-    if (s_api->kv_get_str &&
+-        s_api->kv_get_str(s_kv, "active_lut", saved, sizeof(saved), 0) == S5_KV_OK) {
+-        if (saved[0] == '\0') {
+-            s_mode = MODE_OFF;
+-            return;
+-        }
++    int rc = s_api->kv_get_str(s_kv, "active_lut", saved, sizeof(saved), 0);
++    if (rc == S5_KV_OK) {
++        if (saved[0] == '\0')
++            return; /* explicitly saved OFF / bypass */
+         uint8_t want_drv = 0xFFu;
+         const char *want_fn = saved;
+         if ((saved[0] == 'A' || saved[0] == 'a' || saved[0] == 'B' || saved[0] == 'b') &&
+@@ -4646,7 +4960,6 @@
+                     return;
+                 }
+             }
+-            /* Fallback: match filename on either slot if card swapped */
+             for (uint32_t i = 0u; i < s_catalog_cnt; ++i) {
+                 if (str_eq_ci(s_catalog[i].fname, want_fn)) {
+                     s_mode = (int32_t)(i + 1u);
+@@ -4654,16 +4967,71 @@
+                 }
+             }
+         }
+-        s_mode = (s_catalog_cnt > 0u) ? 1 : MODE_OFF;
+-        return;
+-    }
+-    /* Legacy upgrade path: migrate old integer _ui.2 slot index once */
++        return; /* identity was recorded but is unavailable: keep bypass */
++    }
++    if (rc != S5_KV_ERR_NOT_FOUND || !s_api->kv_get_i32)
++        return;
++    /* Legacy numeric choice, only when no explicit identity was ever saved. */
+     int32_t old_idx = 0;
+-    if (s_api->kv_get_i32 && s_api->kv_get_i32(s_kv, "_ui.2", &old_idx) == S5_KV_OK) {
+-        if (old_idx <= 0) s_mode = MODE_OFF;
+-        else if ((uint32_t)old_idx <= s_catalog_cnt) s_mode = old_idx;
+-        else s_mode = (int32_t)s_catalog_cnt;
+-    }
++    rc = s_api->kv_get_i32(s_kv, "_ui.2", &old_idx);
++    if (rc == S5_KV_OK) {
++        if (old_idx > 0 && (uint32_t)old_idx <= s_catalog_cnt)
++            s_mode = old_idx;
++        return;
++    }
++    /* Fresh profile: only now retain the historical first-catalog default. */
++    if (rc == S5_KV_ERR_NOT_FOUND && s_catalog_cnt > 0u)
++        s_mode = 1;
++}
++
++/* Persist every state the quick picker can change. The normal menu uses
++ * s5_ui_cfg_save on close, but the HUD picker never closes that menu. */
++static void lut17_picker_mark_save(void) {
++    if (!s_picker_open || s_unloading)
++        return;
++    if (!s_api || s_kv == S5_KV_INVALID_HANDLE || !s_api->kv_set_i32) {
++        if (s_api && s_api->ui_toast)
++            s_api->ui_toast("LUT 设置保存失败", 1600u);
++        return;
++    }
++    int ok = 1;
++    if (s_api->kv_set_i32(s_kv, "_ui.1", s_enabled) != S5_KV_OK) ok = 0;
++    if (s_api->kv_set_i32(s_kv, "_ui.3", s_strength) != S5_KV_OK) ok = 0;
++    if (s_api->kv_set_i32(s_kv, "_ui.60", s_lut2_sel) != S5_KV_OK) ok = 0;
++    if (s_api->kv_set_i32(s_kv, "_ui.61", s_lut1_str) != S5_KV_OK) ok = 0;
++    if (s_api->kv_set_i32(s_kv, "_ui.62", s_lut2_str) != S5_KV_OK) ok = 0;
++    if (!ok) {
++        if (s_api->ui_toast)
++            s_api->ui_toast("LUT 设置保存失败", 1600u);
++        return;
++    }
++    if (s_api->ui_mark_cfg_dirty)
++        s_api->ui_mark_cfg_dirty();
++    s_picker_save_ms = s_api->tick_ms ? s_api->tick_ms() : 0u;
++    s_picker_save = LUT_PICKER_SAVE_PENDING;
++}
++
++/* Runs only on uiTSK (50 ms timer). No SD I/O in key/render/power-off. */
++static void lut17_commit_picker(uint32_t now_ms) {
++    if (s_picker_save == LUT_PICKER_SAVE_IDLE || s_unloading)
++        return;
++    if (!lut17_reconfig_try_enter())
++        return;
++    int32_t elapsed = (int32_t)(now_ms - s_picker_save_ms);
++    int retry = (s_picker_save == LUT_PICKER_SAVE_RETRY);
++    if (!s_unloading && (retry ? elapsed >= 500 : (!s_picker_open || elapsed >= 300))) {
++        int rc = s_api && s_api->kv_flush ? s_api->kv_flush() : S5_KV_ERR_IO;
++        s_picker_save = LUT_PICKER_SAVE_IDLE;
++        if (rc != S5_KV_OK && !s_unloading) {
++            if (!retry) {
++                s_picker_save_ms = s_api->tick_ms ? s_api->tick_ms() : now_ms;
++                s_picker_save = LUT_PICKER_SAVE_RETRY;
++            } else if (s_api->ui_toast) {
++                s_api->ui_toast("LUT 设置保存失败", 1600u);
++            }
++        }
++    }
++    lut17_reconfig_leave();
+ }
+ 
+ static void set_mode(void *ctx, int32_t v) {
+@@ -4674,14 +5042,21 @@
+         s_catalog_deferred = 0u;
+         scan_sd_luts();
+     }
++    /* r3: UI INT max is the static storage limit, not the real catalog size.
++     * Wrap at the actual count so SET/right at the last LUT returns to OFF
++     * instead of being clamped to the same value forever. */
+     if (s_catalog_cnt == 0u) {
+         v = 0;
+     } else if (v < 0) {
++        v = (int32_t)s_catalog_cnt;
++    } else if (v > (int32_t)s_catalog_cnt) {
+         v = 0;
+-    } else if (v > (int32_t)s_catalog_cnt) {
+-        v = (int32_t)s_catalog_cnt;
+     }
+     if (v == s_mode && (v == 0 || (s_lut_ready && s_sd_err == 0u))) {
++        /* Choosing OFF again is still an explicit user choice. Without this,
++         * an earlier persisted LUT can survive a reboot after an early return. */
++        if (v == 0)
++            lut17_save_active_lut_kv();
+         lut17_reconfig_leave();
+         return;
+     }
+@@ -4725,6 +5100,16 @@
+         return;
+     }
+     if (s_mode <= 0) {
++        /* LUT1 OFF can still have LUT2 as the sole active transform. */
++        if (s_lut2_sel > 0 && s_lut_ready) {
++            str_append(buf, &pos, max_len, "LUT2 ");
++            str_append_u32(buf, &pos, max_len, (uint32_t)s_lut2_sel);
++            str_append(buf, &pos, max_len, "/");
++            str_append_u32(buf, &pos, max_len, s_catalog_cnt);
++            str_append(buf, &pos, max_len, " ");
++            str_append(buf, &pos, max_len, s_active_title[0] ? s_active_title : S5_API_TR(s_api, "lut.val.unloaded"));
++            return;
++        }
+         str_copy(buf, S5_API_TR(s_api, "lut.val.off_bypass"), max_len);
+         return;
+     }
+@@ -4834,7 +5219,7 @@
+     if (v > PICKER_KEY_OFF) v = PICKER_KEY_OFF;
+     s_picker_key = v;
+     if (s_picker_key == PICKER_KEY_OFF)
+-        s_picker_open = 0u;
++        lut17_picker_reset_cycle();
+ 
+     uint32_t kid = 0u;
+     if (s_picker_key == PICKER_KEY_AF_MODE)      kid = S5_KEY_ID_AF_MODE;
+@@ -4930,6 +5315,11 @@
+ }
+ 
+ static uint32_t lut17_active_picker_row(void) {
++    if (s_picker_target == 1) {
++        if (s_lut2_sel <= 0)
++            return 0u;
++        return ((uint32_t)s_lut2_sel > s_catalog_cnt) ? s_catalog_cnt : (uint32_t)s_lut2_sel;
++    }
+     if (!s_enabled || s_mode <= 0)
+         return 0u;
+     if ((uint32_t)s_mode > s_catalog_cnt)
+@@ -5029,7 +5419,10 @@
+     if (s_unloading) return;
+     uint32_t cat_cnt = s_catalog ? s_catalog_cnt : 0u;
+     if (row > cat_cnt) row = cat_cnt;
+-    if (row == 0u) {
++    if (s_picker_target == 1) {
++        /* Editing the second LUT: row 0 = 关闭, else catalog index; use guarded setter. */
++        set_lut2(0, (int32_t)row);
++    } else if (row == 0u) {
+         set_mode(0, 0);
+     } else {
+         s_enabled = 1;
+@@ -5038,6 +5431,7 @@
+     lut17_sync_picker_scroll(row);
+     if (s_api && s_api->ui_mark_cfg_dirty)
+         s_api->ui_mark_cfg_dirty();
++    lut17_picker_mark_save();
+     lut17_invalidate_hud();
+ }
+ 
+@@ -5080,7 +5474,7 @@
+ }
+ 
+ static void lut17_hud_render_badge(int32_t surf_w, int32_t surf_h) {
+-    if (!s_enabled || !s_lut_ready || s_mode <= 0)
++    if (!s_enabled || !s_lut_ready)
+         return;
+ 
+     char badge[48];
+@@ -5126,7 +5520,8 @@
+ 
+ static void lut17_hud_render_picker(int32_t surf_w, int32_t surf_h) {
+     int32_t cw = (surf_w >= 440) ? 376 : (surf_w - 32);
+-    int32_t ch = 432;
++    /* target 2 (总强度) hides the catalog list: collapse card instead of empty rows. */
++    int32_t ch = (s_picker_target == 2) ? 150 : 432;
+     int32_t cx = 24;
+     int32_t cy = (surf_h >= 520) ? 76 : ((surf_h - ch) / 2);
+     if (cy < 8) cy = 8;
+@@ -5166,8 +5561,11 @@
+     int32_t cnt_w = s_api->gfx_measure_text(1u, cnt);
+     if (cnt_w > 118) cnt_w = 118;
+     int32_t hdr_right = cx + cw - 20 - cnt_w - 12;
+-    int32_t lut_w = s_api->gfx_measure_text(0u, "LUT");
+-    lut17_draw_text_trunc(cx + 32, cy + 16, 0u, S5_UI_COL_WHITE, hdr_right - (cx + 32), 0, "LUT");
++    const char *hzoom_heading = (s_picker_target == 1) ? S5_API_TR(s_api, "lut.hud.target_lut2") :
++                                (s_picker_target == 2) ? S5_API_TR(s_api, "lut.hud.target_total") :
++                                                         S5_API_TR(s_api, "lut.hud.target_lut1");
++    int32_t lut_w = s_api->gfx_measure_text(0u, hzoom_heading);
++    lut17_draw_text_trunc(cx + 32, cy + 16, 0u, S5_UI_COL_WHITE, hdr_right - (cx + 32), 0, hzoom_heading);
+     if (ft != LUT_STYLE_NONE) {
+         /* Compensate trailing advance on "LUT" (~5px) vs leading bearing on tag (~2px) for true visual centering */
+         int32_t dcx = cx + 32 + lut_w + 12;
+@@ -5186,7 +5584,7 @@
+     int32_t list_y = cy + 62;
+     int32_t row_h  = 48;
+ 
+-    for (uint32_t v = 0u; v < PICKER_VIS_ROWS; ++v) {
++    for (uint32_t v = 0u; v < ((s_picker_target == 2) ? 0u : PICKER_VIS_ROWS); ++v) {
+         uint32_t vi = (uint32_t)s_picker_scroll + v;
+         if (vi >= total_rows)
+             break;
+@@ -5232,21 +5630,27 @@
+     }
+ 
+     /* 4. Live Strength Bar (adjustable live via LEFT / RIGHT) */
+-    s_api->gfx_fill_rrect(cx + 16, cy + 358, cw - 32, 1, 0, 0xFFFFFF24u);
+-    lut17_draw_text_trunc(cx + 20, cy + 370, 1u, S5_UI_COL_MUTED, 100, 0, S5_API_TR(s_api, "lut.hud.strength"));
+-
+-    int32_t pct = s_strength;
++    /* target 2 = strength-only: pull the row under the header when catalog is hidden. */
++    const int32_t sy = (s_picker_target == 2) ? 64 : 358;
++    s_api->gfx_fill_rrect(cx + 16, cy + sy, cw - 32, 1, 0, 0xFFFFFF24u);
++    const char *stitle = (s_picker_target == 1) ? S5_API_TR(s_api, "lut.hud.str_lut2") :
++                         (s_picker_target == 2) ? S5_API_TR(s_api, "lut.hud.str_total") :
++                                                  S5_API_TR(s_api, "lut.hud.str_lut1");
++    lut17_draw_text_trunc(cx + 20, cy + sy + 12, 1u, S5_UI_COL_MUTED, 100, 0, stitle);
++
++    int32_t pct = (s_picker_target == 0) ? s_lut1_str
++                : (s_picker_target == 1) ? s_lut2_str : s_strength;
+     if (pct < 0) pct = 0;
+     if (pct > 100) pct = 100;
+     char pbuf[12];
+     uint32_t ppos = 0u;
+     str_append_u32(pbuf, &ppos, sizeof(pbuf), (uint32_t)pct);
+     str_append(pbuf, &ppos, sizeof(pbuf), "%");
+-    lut17_draw_text_trunc(cx + cw - 100, cy + 370, 1u,
++    lut17_draw_text_trunc(cx + cw - 100, cy + sy + 12, 1u,
+                           (sel > 0u) ? S5_UI_COL_AMBER : S5_UI_COL_MUTED, 80, 1, pbuf);
+ 
+     int32_t bar_x = cx + 20;
+-    int32_t bar_y = cy + 402;
++    int32_t bar_y = cy + sy + 44;
+     int32_t bar_w = cw - 40;
+     s_api->gfx_fill_rrect(bar_x, bar_y, bar_w, 6, 3, 0xFFFFFF28u);
+     int32_t fill_w = (bar_w * pct) / 100;
+@@ -5294,7 +5698,7 @@
+     if (s_unloading || !s_api || !s_api->gfx_fill_rrect || !s_api->gfx_draw_text || !s_api->gfx_measure_text)
+         return;
+     if (!lut17_is_live_shooting() || !lut17_has_active_picker()) {
+-        s_picker_open = 0u;
++        lut17_picker_reset_cycle();
+         return;
+     }
+     /* Synchronize with heartbeat SD rescan so EGL never reads a partially-rebuilt s_catalog[] */
+@@ -5310,17 +5714,19 @@
+ static int lut17_hud_on_key(void *ctx, uint32_t key) {
+     (void)ctx;
+     if (s_unloading || !lut17_has_active_picker()) {
+-        s_picker_open = 0u;
++        lut17_picker_reset_cycle();
+         return 0;
+     }
+     if (!lut17_is_live_shooting()) {
+-        s_picker_open = 0u;
++        lut17_picker_reset_cycle();
+         return 0;
+     }
+ 
+     if (!s_picker_open) {
+         if (lut17_is_trigger_key(key)) {
+-            s_picker_open = 1u;
++            s_picker_open   = 1u;
++            s_picker_step   = 1;
++            s_picker_target = 0;
+             lut17_sync_picker_scroll(lut17_active_picker_row());
+             lut17_schedule_rescan_on_open();
+             return 1;
+@@ -5335,37 +5741,49 @@
+     uint32_t cur = lut17_row_to_vis(lut17_active_picker_row(), ft, &cur_found);
+     uint32_t total = lut17_vis_count(ft);
+ 
+-    if (key == S5_UI_KEY_UP || key == S5_UI_KEY_DIAL_L) {
+-        uint32_t next = (!cur_found || cur == 0u) ? (total - 1u) : (cur - 1u);
+-        lut17_picker_select_row(lut17_vis_to_row(next, ft));
+-        return 1;
+-    }
+-    if (key == S5_UI_KEY_DOWN || key == S5_UI_KEY_DIAL_R) {
+-        uint32_t next = !cur_found ? ((total > 1u) ? 1u : 0u)
+-                                   : ((cur + 1u >= total) ? 0u : (cur + 1u));
+-        lut17_picker_select_row(lut17_vis_to_row(next, ft));
+-        return 1;
+-    }
+-    if (key == S5_UI_KEY_LEFT) {
+-        set_strength(0, s_strength - 5);
++    /* target 2 (总强度) has no LUT list: UP/DOWN/DIAL must not change selection. */
++    if (s_picker_target != 2) {
++        if (key == S5_UI_KEY_UP || key == S5_UI_KEY_DIAL_L) {
++            uint32_t next = (!cur_found || cur == 0u) ? (total - 1u) : (cur - 1u);
++            lut17_picker_select_row(lut17_vis_to_row(next, ft));
++            return 1;
++        }
++        if (key == S5_UI_KEY_DOWN || key == S5_UI_KEY_DIAL_R) {
++            uint32_t next = !cur_found ? ((total > 1u) ? 1u : 0u)
++                                       : ((cur + 1u >= total) ? 0u : (cur + 1u));
++            lut17_picker_select_row(lut17_vis_to_row(next, ft));
++            return 1;
++        }
++    } else if (key == S5_UI_KEY_UP || key == S5_UI_KEY_DOWN ||
++               key == S5_UI_KEY_DIAL_L || key == S5_UI_KEY_DIAL_R) {
++        return 1;   /* swallowed: strength-only state */
++    }
++    if (key == S5_UI_KEY_LEFT || key == S5_UI_KEY_RIGHT) {
++        int32_t cur = (s_picker_target == 0) ? s_lut1_str
++                    : (s_picker_target == 1) ? s_lut2_str : s_strength;
++        cur += (key == S5_UI_KEY_RIGHT) ? 5 : -5;
++        if (cur < 0) cur = 0;
++        if (cur > 100) cur = 100;
++        if (s_picker_target == 0) {
++            set_lut1_str(0, cur);
++        } else if (s_picker_target == 1) {
++            set_lut2_str(0, cur);
++        } else {
++            set_strength(0, cur);
++        }
+         if (s_api && s_api->ui_mark_cfg_dirty)
+             s_api->ui_mark_cfg_dirty();
++        lut17_picker_mark_save();
+         return 1;
+     }
+-    if (key == S5_UI_KEY_RIGHT) {
+-        set_strength(0, s_strength + 5);
+-        if (s_api && s_api->ui_mark_cfg_dirty)
+-            s_api->ui_mark_cfg_dirty();
+-        return 1;
+-    }
+     if (key == S5_UI_KEY_CENTER || key == S5_UI_KEY_SET || lut17_is_trigger_key(key)) {
+-        s_picker_open = 0u;
++        lut17_picker_reset_cycle();
+         return 1;
+     }
+ 
+     /* Any other camera action (Half-Shutter S1, Full-Shutter S2, Q.Menu, Play, Delete, Disp, etc.):
+      * collapse immediately to the 1-line LUT badge and pass the key straight through to firmware! */
+-    s_picker_open = 0u;
++    lut17_picker_reset_cycle();
+     if (s_api) {
+         if (s_api->ui_invalidate) s_api->ui_invalidate();
+         if (s_api->fw_commit_ui)  s_api->fw_commit_ui();
+@@ -5376,16 +5794,40 @@
+ static int lut17_on_picker_action(void *ctx, const S5KeyEvent *ev) {
+     (void)ctx;
+     if (s_unloading || !ev || !lut17_is_live_shooting()) {
+-        s_picker_open = 0u;
++        lut17_picker_reset_cycle();
+         return S5_KEY_PASS;
+     }
+     if (ev->ev_flags & S5_KEY_EV_PRESS) {
++        /* 3-state cycle on the hotkey:
++         *   1st press -> overlay editing LUT1
++         *   2nd press -> overlay editing LUT2 (same overlay, retargeted)
++         *   3rd press -> OFF (both LUTs disabled, overlay closed), then wraps. */
++        if (s_picker_step == 0) {
++            s_picker_step   = 1;
++            s_picker_target = 0;   /* LUT1: pick LUT + LUT1强度 */
++            s_picker_open   = 1u;
++        } else if (s_picker_step == 1) {
++            s_picker_step   = 2;
++            s_picker_target = 1;   /* LUT2: pick LUT + LUT2强度 */
++            s_picker_open   = 1u;
++        } else if (s_picker_step == 2) {
++            s_picker_step   = 3;
++            s_picker_target = 2;   /* 合成后总强度 only */
++            s_picker_open   = 1u;
++        } else {
++            /* 4th press: ONLY close the overlay. Selections stay untouched. */
++            s_picker_step   = 0;
++            s_picker_target = 0;
++            s_picker_open   = 0u;
++        }
+         /* If user rebound picker from Global Keymap after setting 关闭, ensure HUD & key hook are active */
+         if (s_hud_h != S5_UI_INVALID_HANDLE && s_api && s_api->ui_set_hud_visible)
+             (void)s_api->ui_set_hud_visible(s_hud_h, 1);
+         if (s_key_h != S5_KEY_INVALID_HANDLE && s_api && s_api->key_set_active)
+             (void)s_api->key_set_active(s_key_h, 1);
+-        s_picker_open = s_picker_open ? 0u : 1u;
++        /* r3 fix: the step machine above already sets s_picker_open. Do NOT
++         * toggle it again (the old single-state toggle made presses 1..3 close
++         * the overlay and only the 4th open it, always on LUT1). */
+         if (s_picker_open) {
+             lut17_sync_picker_scroll(lut17_active_picker_row());
+             lut17_schedule_rescan_on_open();
+@@ -5452,7 +5894,7 @@
+     }
+     if (ev->ui_key == 0u) {
+         if (s_picker_open) {
+-            s_picker_open = 0u;
++            lut17_picker_reset_cycle();
+             if (s_api && s_api->ui_invalidate) s_api->ui_invalidate();
+             if (s_api && s_api->fw_commit_ui)  s_api->fw_commit_ui();
+         }
+@@ -5635,6 +6077,36 @@
+         .label = "lut.item.smp",
+         .ctx = &s_smp_en, .get_val = get_i32, .set_val = set_smp_en,
+     };
++    /* Second LUT: same shape as 当前LUT (INT + format_val) so it shows the same
++     * catalog names, uses the same list, 0 = off. */
++    static S5UiItemSpec it_lut2 = {
++        .plugin_fourcc = FOURCC_LUT17, .item_id = 60u, .kind = S5_UI_INT,
++        .flags = S5_UI_FLAG_PERSIST | S5_UI_FLAG_HIGHLIGHT_ON,
++        .label = "lut.item.lut2",
++        .int_min = 0, .int_max = 0, .int_step = 1, .int_fast_step = 1,
++        .ctx = &s_lut2_sel, .get_val = get_i32, .set_val = set_lut2,
++        .format_val = format_lut2,
++    };
++    it_lut2.int_max = (int16_t)MAX_SD_LUTS;
++
++    /* Per-stage strengths: only meaningful when a second LUT is selected.
++     * The existing 强度 item still scales the composed result overall. */
++    static const S5UiItemSpec it_s1 = {
++        .plugin_fourcc = FOURCC_LUT17, .item_id = 61u, .kind = S5_UI_INT,
++        .flags = S5_UI_FLAG_PERSIST | S5_UI_FLAG_HIGHLIGHT_ON,
++        .label = "lut.item.s1",
++        .int_min = 0, .int_max = 100, .int_step = 10, .int_fast_step = 25,
++        .ctx = &s_lut1_str, .get_val = get_i32, .set_val = set_lut1_str,
++        .int_unit = "%",
++    };
++    static const S5UiItemSpec it_s2 = {
++        .plugin_fourcc = FOURCC_LUT17, .item_id = 62u, .kind = S5_UI_INT,
++        .flags = S5_UI_FLAG_PERSIST | S5_UI_FLAG_HIGHLIGHT_ON,
++        .label = "lut.item.s2",
++        .int_min = 0, .int_max = 100, .int_step = 10, .int_fast_step = 25,
++        .ctx = &s_lut2_str, .get_val = get_i32, .set_val = set_lut2_str,
++        .int_unit = "%",
++    };
+     static const S5UiItemSpec it_picker = {
+         .plugin_fourcc = FOURCC_LUT17, .item_id = 12u, .kind = S5_UI_ENUM,
+         .flags = S5_UI_FLAG_PERSIST | S5_UI_FLAG_HIGHLIGHT_ON,
+@@ -5653,6 +6125,9 @@
+     /* Page 1 (rows 0..5): daily shooting workflow controls */
+     if (api->ui_register_item(l1, &it_en)     < 0) return -10;
+     if (api->ui_register_item(l1, &it_mode)   < 0) return -11;
++    if (api->ui_register_item(l1, &it_lut2)   < 0) return -23;
++    if (api->ui_register_item(l1, &it_s1)     < 0) return -24;
++    if (api->ui_register_item(l1, &it_s2)     < 0) return -25;
+     if (api->ui_register_item(l1, &it_str)    < 0) return -12;
+     if (api->ui_register_item(l1, &it_lv)     < 0) return -15;
+     if (api->ui_register_item(l1, &it_stamp)  < 0) return -19;
+@@ -5724,14 +6199,20 @@
+ 
+ static void lut17_boot_hydrate_cb(void *ctx) {
+     (void)ctx;
+-    if (s_unloading || !s_enabled || !s_catalog_deferred)
++    if (s_unloading || !s_enabled || !s_restore_pending)
+         return;
+     if (!lut17_reconfig_enter())
+         return;
+-    if (!s_unloading && s_enabled && s_catalog_deferred) {
+-        s_catalog_deferred = 0u;
+-        scan_sd_luts();
++    if (!s_unloading && s_enabled && s_restore_pending) {
++        /* _ui.60/set_lut2 is PERSIST and Core replays it during cfg load. That
++         * callback may already have cleared s_catalog_deferred and scanned the
++         * SD card, so restore must NOT be conditional on s_catalog_deferred. */
++        if (s_catalog_deferred) {
++            s_catalog_deferred = 0u;
++            scan_sd_luts();
++        }
+         lut17_restore_active_lut_kv();
++        s_restore_pending = 0u;
+         apply_current_mode();
+         lut17_sync_photo_state();
+         sync_liveview_isp();
+@@ -5744,12 +6225,10 @@
+ 
+ static void lut17_on_config_ready(const S5PluginCtx *ctx) {
+     (void)ctx;
+-    if (!s_enabled || !s_catalog_deferred || s_unloading)
+-        return;
+-    if (s_api && s_api->sched_post_deferred &&
+-        s_api->sched_post_deferred(0u, S5_SCHED_PRIO_HIGH, lut17_boot_hydrate_cb, 0) == 0) {
+-        return;
+-    }
++    if (!s_enabled || !s_restore_pending || s_unloading)
++        return;
++    /* Restore after all UI PERSIST replay. Do not gate this on the catalog
++     * deferred flag: set_lut2 (item60) already scans during config replay. */
+     lut17_boot_hydrate_cb(0);
+ }
+ 

@@ -1,0 +1,565 @@
+{
+  "schema_version": 1,
+  "name": "luminol-s5-plugin-overlays",
+  "release": "20261230",
+  "title": "Luminol S5 c954 定制插件与适配层",
+  "license": "MIT",
+  "target": {
+    "vendor": "Panasonic",
+    "models": [
+      "DC-S5",
+      "DC-S5D"
+    ],
+    "platform": "MC801",
+    "firmware": "V2.90",
+    "plugin_abi": "S5P3 ABI v3"
+  },
+  "upstream": {
+    "repository": "https://github.com/LumiMod/Luminol",
+    "commit": "c954cfb02d367012d9c027362288a8a8da355fe6"
+  },
+  "status_legend": {
+    "hardware-confirmed": "有用户实机明确确认（仅限所列范围）",
+    "built-installed-evidence-limited": "已构建安装，有部分运行证据，未完成最终验收",
+    "built-not-revalidated": "构建/静态门禁通过；最终实机未确认",
+    "legacy-unsafe": "需非官方改版 Core，高风险，不建议通用",
+    "experimental-wip": "未验收实验候选",
+    "third-party-awaiting-local-acceptance": "第三方原样代码，等待本机验收记录"
+  },
+  "recommended_release": [
+    "lut17-dual"
+  ],
+  "not_included": [
+    "相机固件/NAND镜像",
+    "完整Luminol源码树",
+    "改版Core可执行文件",
+    "SD卡备份、KV、EEPROM、日志、照片/视频、用户密钥"
+  ],
+  "plugins": [
+    {
+      "id": "lut17-dual",
+      "category": "adapted-upgrade",
+      "title": "LUT17 双 LUT 叠加与 LUT2 独立工作",
+      "version": "r8",
+      "source_dir": "plugins/lut17-dual",
+      "dist": "plugins/lut17-dual/dist/lut17.s5p",
+      "source": "plugins/lut17-dual/source/lut17.c",
+      "patch": "plugins/lut17-dual/patches/against-upstream-c954.patch",
+      "upstream": {
+        "project": "https://github.com/LumiMod/Luminol",
+        "base_commit": "c954cfb02d367012d9c027362288a8a8da355fe6",
+        "pr": "https://github.com/LumiMod/Luminol/pull/84",
+        "author": "zwx3143384922",
+        "pr_head": "87df297cc8d6ccb281b9ea9ef038c8122743b534"
+      },
+      "status": "hardware-confirmed",
+      "hardware_confirmation": "用户实机确认：LUT2 单独有效，LUT1+LUT2 叠加、强度和持久化正常。",
+      "notes": [
+        "本地适配 ABI v3 并完成 r1–r8 修复。",
+        "r8 允许 LUT2 在 LUT1 关闭时独立工作。",
+        "高速电子快门连拍卡顿是既有负载限制，r8 未改热路径。"
+      ],
+      "artifacts": {
+        "source": [
+          {
+            "path": "plugins/lut17-dual/source/lut17.c",
+            "size": 273964,
+            "sha256": "8eeed84bbf52084d152331e956e58cb8af683495761c292e78cd19a330f15c53"
+          }
+        ],
+        "binary": {
+          "path": "plugins/lut17-dual/dist/lut17.s5p",
+          "size": 70660,
+          "sha256": "b32a68de86c4e81dee3180e09a342310f316013ce3258bffd25e15451fde5def"
+        },
+        "patch": {
+          "path": "plugins/lut17-dual/patches/against-upstream-c954.patch",
+          "size": 44039,
+          "sha256": "fad6bed47a5df241bea65ad83236ccff00e5f815101823f1031606b6f146bb4a"
+        }
+      }
+    },
+    {
+      "id": "lumixlab-flow",
+      "category": "adapted-merged",
+      "title": "LUMIX Lab + LUMIX Flow USB-C 外接显示",
+      "version": "c954+PR73",
+      "source_dir": "plugins/lumixlab-flow",
+      "dist": "plugins/lumixlab-flow/dist/lumixlab.s5p",
+      "source": "plugins/lumixlab-flow/source/lumixlab.c",
+      "patch": "plugins/lumixlab-flow/patches/against-upstream-c954.patch",
+      "upstream": {
+        "project": "https://github.com/LumiMod/Luminol",
+        "base_commit": "c954cfb02d367012d9c027362288a8a8da355fe6",
+        "pr": "https://github.com/LumiMod/Luminol/pull/73",
+        "author": "choedak94",
+        "pr_head": "fca97345630eb146fe83e23b09ea18b9eafe5ebe",
+        "pr_base": "292e96e3ca043db365a645f96f7a3e82d4d6d6c6"
+      },
+      "status": "built-installed-evidence-limited",
+      "notes": [
+        "本地完成 c954 与 PR73 的三方合并及日志门控适配。",
+        "USB-C PTP 有实机日志交互证据；没有可引用的 LUMIX Flow 最终外接显示验收记录。",
+        "BLE/Wi-Fi 功能须 Luminol NET 底座；未给出完整无线实机通过承诺。"
+      ],
+      "artifacts": {
+        "source": [
+          {
+            "path": "plugins/lumixlab-flow/source/lumixlab.c",
+            "size": 129733,
+            "sha256": "fb458f835a2bc357dd3b518f3b00c360b6e74d297cb667d497cca21683aed807"
+          }
+        ],
+        "binary": {
+          "path": "plugins/lumixlab-flow/dist/lumixlab.s5p",
+          "size": 76156,
+          "sha256": "03d04e1d72105bc29e198e52c3c402097729c2d4658f23e1cb4e32e69598d1b8"
+        },
+        "patch": {
+          "path": "plugins/lumixlab-flow/patches/against-upstream-c954.patch",
+          "size": 41446,
+          "sha256": "9e9c277abd20ada85606656c91a88cb0693d3470301493f9c5e83b5e0d6c13f8"
+        }
+      }
+    },
+    {
+      "id": "hzoom-v27",
+      "category": "adapted-upgrade",
+      "title": "hzoom 混合变焦与无级裁切变焦 v2.7",
+      "version": "v2.7",
+      "source_dir": "plugins/hzoom-v27",
+      "dist": "plugins/hzoom-v27/dist/hzoom.s5p",
+      "source": [
+        "plugins/hzoom-v27/source/hzoom.c",
+        "plugins/hzoom-v27/source/hzoom_inc/s5_hzoom_logic.h"
+      ],
+      "upstream": {
+        "project": "https://github.com/LumiMod/Luminol",
+        "pr": "https://github.com/LumiMod/Luminol/pull/85",
+        "author": "LIU-Y-K",
+        "pr_head": "0fcb456bb9da78998bc3bd99e83b374179b60273"
+      },
+      "status": "built-not-revalidated",
+      "notes": [
+        "源码来自 PR85 head 0fcb456，在 c954 ABI v3 重新构建。",
+        "本包二进制 SHA 与旧 Core 的交付件不同。",
+        "最终 c954 版没有正式实机功能验收记录。"
+      ],
+      "artifacts": {
+        "source": [
+          {
+            "path": "plugins/hzoom-v27/source/hzoom.c",
+            "size": 62205,
+            "sha256": "e35c2bf05efa9ffeee0fb462831270f1535409dbe0c4a3d7c94564aba2eaabf4"
+          },
+          {
+            "path": "plugins/hzoom-v27/source/hzoom_inc/s5_hzoom_logic.h",
+            "size": 7975,
+            "sha256": "40eb576105324d11142d484dc5394d3fd4341583f127287f2642de2d749d3be2"
+          }
+        ],
+        "binary": {
+          "path": "plugins/hzoom-v27/dist/hzoom.s5p",
+          "size": 11624,
+          "sha256": "d0e56a0a690733618e5347f14f54b511791f3268ff511db25e88212133ce13df"
+        }
+      }
+    },
+    {
+      "id": "mp4l-v3",
+      "category": "legacy-retained",
+      "title": "MP4 Lite V0.6.0-v3 低码率视频",
+      "version": "V0.6.0-v3",
+      "source_dir": "plugins/mp4l-v3",
+      "dist": "plugins/mp4l-v3/dist/mp4l.s5p",
+      "source": "plugins/mp4l-v3/source/mp4l.c",
+      "upstream": {
+        "project": "https://github.com/LumiMod/Luminol",
+        "retained_from_commit": "f1a00cefe108e77dedce39d5a93bf28f0a6cbd00",
+        "origin_note": "source header credits shejicat/Luminol V0.6.0 upstream v3 port"
+      },
+      "status": "built-not-revalidated",
+      "notes": [
+        "源码与旧官方树 f1a00ce 相同，本地只重构建到 c954。",
+        "与 v_patch 共载时 v_patch 在前。",
+        "不包含已移除的旧 5.4K Open Gate 实验路径。"
+      ],
+      "artifacts": {
+        "source": [
+          {
+            "path": "plugins/mp4l-v3/source/mp4l.c",
+            "size": 40766,
+            "sha256": "97b1c100a8d459ac4eb880e6af12cf057a211d3dc73807c7fb865babcc0ff06c"
+          }
+        ],
+        "binary": {
+          "path": "plugins/mp4l-v3/dist/mp4l.s5p",
+          "size": 7588,
+          "sha256": "351277a82dcde2112d87cde604eda31a482453c4bca8d51ddfc25b37fcc2967e"
+        }
+      }
+    },
+    {
+      "id": "fmtfac-legacy",
+      "category": "legacy-unsafe",
+      "title": "格式工厂 fmtfac（需自定义 Core 三址豁免）",
+      "version": "c954-legacy-original-hooks",
+      "source_dir": "legacy/fmtfac",
+      "dist": "legacy/fmtfac/dist/fmtfac.s5p",
+      "source": [
+        "legacy/fmtfac/source/fmtfac.c",
+        "legacy/fmtfac/source/fmtfac_shell.h"
+      ],
+      "core_patch": "legacy/fmtfac/core-bypass-unsafe/UNSAFE-c954-fmtfac-bypass.patch",
+      "upstream": {
+        "project": "https://github.com/LumiMod/Luminol",
+        "retained_from_commit": "f1a00cefe108e77dedce39d5a93bf28f0a6cbd00"
+      },
+      "status": "legacy-unsafe",
+      "notes": [
+        "官方 c954 Core 会拒绝其受保护的三个 VFS 调用点。",
+        "只有自建带豁免的自定义 Core 才能加载；本包不含改版 Core 可执行文件。",
+        "未经上游认可，有 VFS/卡数据安全风险，不建议普通用户使用。"
+      ],
+      "artifacts": {
+        "source": [
+          {
+            "path": "legacy/fmtfac/source/fmtfac.c",
+            "size": 272940,
+            "sha256": "651779fb2dec2867ca7b0da8a49ecdd21e29cae7e6364452fec6d247085690d6"
+          },
+          {
+            "path": "legacy/fmtfac/source/fmtfac_shell.h",
+            "size": 39082,
+            "sha256": "4462107de9f11ee3d8ec427b86373d02d4294f07451634d37f0f640d13ea5099"
+          }
+        ],
+        "binary": {
+          "path": "legacy/fmtfac/dist/fmtfac.s5p",
+          "size": 58164,
+          "sha256": "7ff4b0527104350fc26a835842ae00cf7b6d2a2944f2571abbdb5e31afc6b882"
+        },
+        "core_patch": {
+          "path": "legacy/fmtfac/core-bypass-unsafe/UNSAFE-c954-fmtfac-bypass.patch",
+          "size": 1067,
+          "sha256": "da2a839a1601e69569a2bb8466cf4f01968af04602f26ebd2a13e4601a2dfe33"
+        }
+      }
+    },
+    {
+      "id": "hrexp-deferred",
+      "category": "experimental-wip",
+      "title": "hrexp 高分辨率曝光解锁延后初始化探针",
+      "version": "PR89-deferred-probe",
+      "source_dir": "experimental/hrexp-deferred",
+      "dist": "experimental/hrexp-deferred/dist/hrexp.s5p",
+      "source": "experimental/hrexp-deferred/source/hrexp.c",
+      "upstream": {
+        "project": "https://github.com/LumiMod/Luminol",
+        "pr": "https://github.com/LumiMod/Luminol/pull/89",
+        "author": "cnpg666",
+        "original_pr_head": "4bbdc49defc09215bb960187b53137c1b93bddee"
+      },
+      "status": "experimental-wip",
+      "notes": [
+        "本地修改过的诊断候选，不是 PR89 原始源码。",
+        "先保留只读校验，忙时通过Core调度定时器每50ms重试，五个守卫全部空闲才应用。",
+        "含临时日志；最终安装/曝光行为没有完成实机验收。不要启用。",
+        "原PR的QEMU测试针对旧语义，未纳入此候选。"
+      ],
+      "artifacts": {
+        "source": [
+          {
+            "path": "experimental/hrexp-deferred/source/hrexp.c",
+            "size": 13162,
+            "sha256": "c0513d7b65026045cb2fc3bd7763ae1a68b1e119742a00cb36276fab8fc16ac2"
+          }
+        ],
+        "binary": {
+          "path": "experimental/hrexp-deferred/dist/hrexp.s5p",
+          "size": 2804,
+          "sha256": "98d15723ef5b271096754c96b718be237c971569d989a1d8f2eaa8973ebc9ad6"
+        }
+      }
+    },
+    {
+      "id": "lvcnd-pr80",
+      "category": "third-party-integration",
+      "title": "Live ND lvcnd.s5p",
+      "version": "PR80-cfd0349",
+      "source_dir": "experimental/lvcnd-pr80",
+      "dist": "experimental/lvcnd-pr80/dist/lvcnd.s5p",
+      "source": [
+        "experimental/lvcnd-pr80/source/lvcnd.c",
+        "experimental/lvcnd-pr80/source/test_lvcnd_qemu.py"
+      ],
+      "upstream": {
+        "project": "https://github.com/LumiMod/Luminol",
+        "pr": "https://github.com/LumiMod/Luminol/pull/80",
+        "author": "CeciliaSong",
+        "pr_head": "cfd0349b6cc9f16ae9bb50aa2e9ad96019062232d",
+        "pr_base": "c954cfb02d367012d9c027362288a8a8da355fe6"
+      },
+      "status": "third-party-awaiting-local-acceptance",
+      "notes": [
+        "源码与测试从PR head原样读取，不是本地算法作品。",
+        "本地完成 c954 构建安装并核对静态指纹；未自行运行QEMU。",
+        "作者实机为DC-S5D V2.90；本机DC-S5的最终成片验收未记录。",
+        "17-bit残差缓冲约10.5MiB为可选优化，受堆余量影响。"
+      ],
+      "artifacts": {
+        "source": [
+          {
+            "path": "experimental/lvcnd-pr80/source/lvcnd.c",
+            "size": 27516,
+            "sha256": "e76acca216377b7f2321b390caef41e48eeb8df46a8bc06858a22fbafadc4d53"
+          },
+          {
+            "path": "experimental/lvcnd-pr80/source/test_lvcnd_qemu.py",
+            "size": 19809,
+            "sha256": "2d09adbda8d61b0a769a4b509cd78fd394c4bb371d330e46f169595fdd2a35aa"
+          }
+        ],
+        "binary": {
+          "path": "experimental/lvcnd-pr80/dist/lvcnd.s5p",
+          "size": 6320,
+          "sha256": "186cc58a3e5572c162618ef8118111ab6d8ef584af711009db9550281f2bc20a"
+        }
+      }
+    }
+  ],
+  "files": [
+    {
+      "path": ".gitattributes",
+      "size": 123,
+      "sha256": "cb8f7256d5954802b5e93f0e1524d3def7e5ec494750c6fec9272ffdaabb940d"
+    },
+    {
+      "path": ".gitignore",
+      "size": 71,
+      "sha256": "1fc0bb30c297bb67354ceb9e22103672f3e29982dd07d28824b678563c900113"
+    },
+    {
+      "path": "LICENSE",
+      "size": 1064,
+      "sha256": "71c50304b405d3ea507771d92aab62f5a398850b9eecb5cf07af6e415d0c9340"
+    },
+    {
+      "path": "README.md",
+      "size": 8341,
+      "sha256": "3e8dd65e2049fa65821fd6a557a917c680a2e00f42ad12a2c933aa7c0eeb3808"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "size": 3165,
+      "sha256": "caa84bb0d6b54636c03cac8030f8bda277b79a11dcc73f2fb89162afc196fa5b"
+    },
+    {
+      "path": "docs/BUILDING.md",
+      "size": 3673,
+      "sha256": "7634f9af4a7c1411736c962869cb86cf99490659eff843bdc1a41957d11c76d4"
+    },
+    {
+      "path": "docs/COMPATIBILITY.md",
+      "size": 4506,
+      "sha256": "9ff82c59b2672ced52f8ab461457ca65b979ce83a7aa2babbe541bde2dd9bb45"
+    },
+    {
+      "path": "docs/UPLOADING.md",
+      "size": 1544,
+      "sha256": "f9f50df88b953dbdb716b78d249d5d27debf58e48a63bf004e80b8cd69cf2115"
+    },
+    {
+      "path": "docs/VERIFICATION.md",
+      "size": 2721,
+      "sha256": "970f4c7a04a25cfcdc210215e09bd0ccd8e10320b6eedfbe05bbb38ea8ac1e87"
+    },
+    {
+      "path": "evidence/build-overlay-gates.log",
+      "size": 6570,
+      "sha256": "219982152da983b23c208de0a46b5becc5df8162eb6d7dcb3ad8646d4c071741"
+    },
+    {
+      "path": "experimental/hrexp-deferred/README.md",
+      "size": 2479,
+      "sha256": "1a4a0c0696ae6ffb8eaad45e5160c0ec65b7ae2001f8f380ed11b22806f1cdcd"
+    },
+    {
+      "path": "experimental/hrexp-deferred/dist/hrexp.s5p",
+      "size": 2804,
+      "sha256": "98d15723ef5b271096754c96b718be237c971569d989a1d8f2eaa8973ebc9ad6"
+    },
+    {
+      "path": "experimental/hrexp-deferred/source/hrexp.c",
+      "size": 13162,
+      "sha256": "c0513d7b65026045cb2fc3bd7763ae1a68b1e119742a00cb36276fab8fc16ac2"
+    },
+    {
+      "path": "experimental/lvcnd-pr80/README.md",
+      "size": 2202,
+      "sha256": "112582c4bb50a7e7a90a0a28c26927ad556b8e748f5ff3e5262a7ff72c4f19e1"
+    },
+    {
+      "path": "experimental/lvcnd-pr80/dist/lvcnd.s5p",
+      "size": 6320,
+      "sha256": "186cc58a3e5572c162618ef8118111ab6d8ef584af711009db9550281f2bc20a"
+    },
+    {
+      "path": "experimental/lvcnd-pr80/source/lvcnd.c",
+      "size": 27516,
+      "sha256": "e76acca216377b7f2321b390caef41e48eeb8df46a8bc06858a22fbafadc4d53"
+    },
+    {
+      "path": "experimental/lvcnd-pr80/source/test_lvcnd_qemu.py",
+      "size": 19809,
+      "sha256": "2d09adbda8d61b0a769a4b509cd78fd394c4bb371d330e46f169595fdd2a35aa"
+    },
+    {
+      "path": "legacy/fmtfac/README.md",
+      "size": 2396,
+      "sha256": "d3ba4f96f5edd614e568656dadb0212a3b6ce90f5f66d56257dadc9ad4d24b8a"
+    },
+    {
+      "path": "legacy/fmtfac/core-bypass-unsafe/UNSAFE-c954-fmtfac-bypass.patch",
+      "size": 1067,
+      "sha256": "da2a839a1601e69569a2bb8466cf4f01968af04602f26ebd2a13e4601a2dfe33"
+    },
+    {
+      "path": "legacy/fmtfac/dist/fmtfac.s5p",
+      "size": 58164,
+      "sha256": "7ff4b0527104350fc26a835842ae00cf7b6d2a2944f2571abbdb5e31afc6b882"
+    },
+    {
+      "path": "legacy/fmtfac/source/fmtfac.c",
+      "size": 272940,
+      "sha256": "651779fb2dec2867ca7b0da8a49ecdd21e29cae7e6364452fec6d247085690d6"
+    },
+    {
+      "path": "legacy/fmtfac/source/fmtfac_shell.h",
+      "size": 39082,
+      "sha256": "4462107de9f11ee3d8ec427b86373d02d4294f07451634d37f0f640d13ea5099"
+    },
+    {
+      "path": "overlay/plugins/hzoom.c",
+      "size": 62205,
+      "sha256": "e35c2bf05efa9ffeee0fb462831270f1535409dbe0c4a3d7c94564aba2eaabf4"
+    },
+    {
+      "path": "overlay/plugins/hzoom_inc/s5_hzoom_logic.h",
+      "size": 7975,
+      "sha256": "40eb576105324d11142d484dc5394d3fd4341583f127287f2642de2d749d3be2"
+    },
+    {
+      "path": "overlay/plugins/lumixlab.c",
+      "size": 129733,
+      "sha256": "fb458f835a2bc357dd3b518f3b00c360b6e74d297cb667d497cca21683aed807"
+    },
+    {
+      "path": "overlay/plugins/lut17.c",
+      "size": 273964,
+      "sha256": "8eeed84bbf52084d152331e956e58cb8af683495761c292e78cd19a330f15c53"
+    },
+    {
+      "path": "overlay/plugins/mp4l.c",
+      "size": 40766,
+      "sha256": "97b1c100a8d459ac4eb880e6af12cf057a211d3dc73807c7fb865babcc0ff06c"
+    },
+    {
+      "path": "plugins/hzoom-v27/README.md",
+      "size": 2448,
+      "sha256": "05e49a1148748f511cad55a0203aae6804b5d2272249e25568232fb2fafc25ca"
+    },
+    {
+      "path": "plugins/hzoom-v27/dist/hzoom.s5p",
+      "size": 11624,
+      "sha256": "d0e56a0a690733618e5347f14f54b511791f3268ff511db25e88212133ce13df"
+    },
+    {
+      "path": "plugins/hzoom-v27/source/hzoom.c",
+      "size": 62205,
+      "sha256": "e35c2bf05efa9ffeee0fb462831270f1535409dbe0c4a3d7c94564aba2eaabf4"
+    },
+    {
+      "path": "plugins/hzoom-v27/source/hzoom_inc/s5_hzoom_logic.h",
+      "size": 7975,
+      "sha256": "40eb576105324d11142d484dc5394d3fd4341583f127287f2642de2d749d3be2"
+    },
+    {
+      "path": "plugins/lumixlab-flow/README.md",
+      "size": 3103,
+      "sha256": "3d2d3b6aca0cfba6bdc63f3b915108d60694dfdc46fc53ccbd380b0cbf5f0c73"
+    },
+    {
+      "path": "plugins/lumixlab-flow/dist/lumixlab.s5p",
+      "size": 76156,
+      "sha256": "03d04e1d72105bc29e198e52c3c402097729c2d4658f23e1cb4e32e69598d1b8"
+    },
+    {
+      "path": "plugins/lumixlab-flow/patches/against-upstream-c954.patch",
+      "size": 41446,
+      "sha256": "9e9c277abd20ada85606656c91a88cb0693d3470301493f9c5e83b5e0d6c13f8"
+    },
+    {
+      "path": "plugins/lumixlab-flow/source/lumixlab.c",
+      "size": 129733,
+      "sha256": "fb458f835a2bc357dd3b518f3b00c360b6e74d297cb667d497cca21683aed807"
+    },
+    {
+      "path": "plugins/lut17-dual/README.md",
+      "size": 2628,
+      "sha256": "1b8853aca3e02538bea09f53bf8f390918ff2556e0480b39cf7db7065920691f"
+    },
+    {
+      "path": "plugins/lut17-dual/dist/lut17.s5p",
+      "size": 70660,
+      "sha256": "b32a68de86c4e81dee3180e09a342310f316013ce3258bffd25e15451fde5def"
+    },
+    {
+      "path": "plugins/lut17-dual/patches/against-upstream-c954.patch",
+      "size": 44039,
+      "sha256": "fad6bed47a5df241bea65ad83236ccff00e5f815101823f1031606b6f146bb4a"
+    },
+    {
+      "path": "plugins/lut17-dual/source/lut17.c",
+      "size": 273964,
+      "sha256": "8eeed84bbf52084d152331e956e58cb8af683495761c292e78cd19a330f15c53"
+    },
+    {
+      "path": "plugins/mp4l-v3/README.md",
+      "size": 1410,
+      "sha256": "3100920a09ead7ab95266fa9ea485d4133027117867a003eaaf23dfd690d6d84"
+    },
+    {
+      "path": "plugins/mp4l-v3/dist/mp4l.s5p",
+      "size": 7588,
+      "sha256": "351277a82dcde2112d87cde604eda31a482453c4bca8d51ddfc25b37fcc2967e"
+    },
+    {
+      "path": "plugins/mp4l-v3/source/mp4l.c",
+      "size": 40766,
+      "sha256": "97b1c100a8d459ac4eb880e6af12cf057a211d3dc73807c7fb865babcc0ff06c"
+    },
+    {
+      "path": "scripts/verify_manifest.py",
+      "size": 1914,
+      "sha256": "89ff7f09c1b213c5e3e1b8e6298b5b3075c847cb2ca31676dd4cfd7462088a22"
+    }
+  ],
+  "reproducibility_check": {
+    "date": "2026-12-30",
+    "result": "PASS",
+    "gates": "GATES 1-3 PASSED (firmware-free CI mode) in 56.67s",
+    "warn_count": 0,
+    "fail_count": 0,
+    "built_overlay_plugins": 20,
+    "binaries_byte_identical": [
+      "plugins/lut17-dual/dist/lut17.s5p",
+      "plugins/lumixlab-flow/dist/lumixlab.s5p",
+      "plugins/hzoom-v27/dist/hzoom.s5p",
+      "plugins/mp4l-v3/dist/mp4l.s5p"
+    ],
+    "evidence": "evidence/build-overlay-gates.log",
+    "details": "docs/VERIFICATION.md",
+    "limits": "No QEMU executed; not a fresh hardware acceptance for every plugin."
+  }
+}

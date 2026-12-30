@@ -1,0 +1,65 @@
+[PASS] Memory map: 0 internal overlaps, 0 overlaps with 66 protected regions
+[PASS] Generated DevKit SDK artifacts -> <clean-upstream-with-overlay>\sdk\include\generated
+[PASS] check_i18n: 931 keys (1862 TRANSLATION entries) across 20 tables — 100% ZH+EN complete, 0 duplicates, 0 overflows
+[PASS] Tier 1 Host Tests: Hook Engine (19/19, ABC*->AC*->C*, -7, -2) + UI Framework + KV A/B Store + s5_net/s5_bt/ZC + DevLink PTP + Managed DRAM Heap + Photo Pipeline SDK + s5_dir_list + s5_key + s5_sched/s5_sync + BLE GATT (Generic + LUMIX Lab) + LUMIX Lab TLS Resumption & Gallery/Video
+[PASS] 1. Fixed-point log2 accuracy: max_err=0.00045 EV (< 0.005 EV)
+[PASS] 2. V-Log/HLG Tone-Map & Gain Map LUT monotonicity: VLog[108]->SDR=123/GM=0, VLog[255]->SDR=255/GM=255, HLG[255]->GM=255
+[PASS] 3. ISO/TS 21496-1 APP2 binary layout verified (primary=36B, gainmap=93B)
+[PASS] 4. Grayscale Baseline JPEG encoder: 64x48 -> 1147 B (ISO21496+XMP+SOF0 valid)
+[PASS] 5. Panasonic MPF 2->3 rewrite & idempotency verified (preview@0x3A8 SOI..EOI OK, gainmap@0x3D0 SOI..EOI OK)
+[PASS] 6. All-black FDCT (UBSan-clean) & abort_flag verified (924 B)
+[PASS] 7. Malformed MPF 32-bit overflow guards verified (no OOB read)
+[PASS] 8. Multi-0xFF fill byte seg_start & mpf_tiff_pos verified
+ALL 8 HDRGM HOST TESTS PASSED!
+[PASS] Tier 1 Plugin Manager E2E: LIST.TXT + Canonical Sort + KV Retention + Auto-Scan + Toggle/Reorder + No-SD Retry/Flush + 24/32 Caps + Drive-B Fallback + Hidden-Root Reanchor + HotRun
+Time-lapse AE: 7 test groups passed
+[PASS] 1. Model gate & anchor mismatch fail-closed (0 writes)
+[PASS] 2. Missing D/I-cache callbacks fail-closed (0 writes)
+[PASS] 3. Dual-alias D/I-cache + 3-hw apply(mid->last->first) & restore(last->first->mid) order verified
+[PASS] 4. Mid-apply write failure rollback preserves stock + WRITE_FAIL telemetry
+ALL 4 NROFF_CORE HOST TESTS PASSED!
+========================================================================
+ lumix-s5-devkit (ABI v3 Chained + LIST.TXT) — 5-Gate Build & Verify
+========================================================================
+
+--- [Gate 1] Generate & Verify SSOT Registry (--no-firmware mode) ---
+[PASS] Font backend: Native DC-S5 V2.90 FDL vector font (0 B embedded .rodata, 0 B glyph cache .bss)
+
+--- [Gate 2] Tier 1 Host-Native Unit Tests (Hooks + KV Store + UI Framework + Live Refresh) ---
+
+--- [Gate 3] ARMv7 Core Runtime + Relocatable .S5P Plugins & Safety Audits ---
+[PASS] Gate 3 [s5_devkit_core]: payload=183488 B, bss=58076 B, total=241564/262144 B (free=20580 B), FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=680 B
+[PASS] Compiled static zero-glibc ARMv7 Linux s5netd: 58424 B (e_flags=0x05000200, 0 PT_DYNAMIC/PT_INTERP)
+[PASS] s5_sae.ko ELF/this_module(0x158)/vermagic/relocs(['R_ARM_ABS32', 'R_ARM_CALL', 'R_ARM_JUMP24'])/Zero-FPU OK
+[SKIP] zimage.bin not found (None); pass --zimage to run ksymtab cross-audit
+[SKIP] wlan_gen3.ko not found (None); pass --wlan-ko to run patch-site cross-audit
+[PASS] Compiled Linux 3.18.18 WPA3-SAE companion module s5_sae.ko: 29400 B (imports=['kallsyms_lookup_name', 'printk'])
+[PASS] Gate 3 [S5_DK.BIN unified bundle]: core=183,520 B + S5BD=87,936 B (s5netd=58,424 B, s5_sae.ko=29,400 B) = 271,456/1,048,576 B
+[PASS] Gate 3 [plugin:burst.s5p]: payload=5844 B, bss=2904 B, relocs=164, total=6532 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=216 B
+[PASS] Gate 3 [plugin:cinhud.s5p]: payload=7152 B, bss=32 B, relocs=183, total=7916 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=256 B
+[PASS] Gate 3 [plugin:cn_lang.s5p]: payload=3576 B, bss=160 B, relocs=197, total=4396 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=32 B
+[PASS] Gate 3 [plugin:dualiso.s5p]: payload=4116 B, bss=60 B, relocs=141, total=4712 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=56 B
+[PASS] Gate 3 [plugin:flash.s5p]: payload=29392 B, bss=880 B, relocs=1065, total=33684 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=88 B
+[PASS] Gate 3 [plugin:geotag.s5p]: payload=18324 B, bss=4144 B, relocs=467, total=20224 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=656 B
+[PASS] Gate 3 [plugin:hdrgm.s5p]: payload=17216 B, bss=18784 B, relocs=324, total=18544 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=144 B
+[PASS] Gate 3 [plugin:hzoom.s5p]: payload=9900 B, bss=132 B, relocs=423, total=11624 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=128 B
+[PASS] Gate 3 [plugin:lidareye.s5p]: payload=6852 B, bss=56 B, relocs=273, total=7976 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=80 B
+[PASS] Gate 3 [plugin:lumixlab.s5p]: payload=71424 B, bss=20088 B, relocs=1175, total=76156 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=496 B
+[PASS] Gate 3 [plugin:lut17.s5p]: payload=66752 B, bss=20160 B, relocs=969, total=70660 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=384 B
+[PASS] Gate 3 [plugin:menu_bg.s5p]: payload=5696 B, bss=152 B, relocs=229, total=6644 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=120 B
+[PASS] Gate 3 [plugin:mp4l.s5p]: payload=6784 B, bss=12232 B, relocs=193, total=7588 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=56 B
+[PASS] Gate 3 [plugin:sd_fix.s5p]: payload=4768 B, bss=64 B, relocs=203, total=5612 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=48 B
+[PASS] Gate 3 [plugin:sfx.s5p]: payload=12032 B, bss=6020 B, relocs=443, total=13836 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=168 B
+[PASS] Gate 3 [plugin:shutoff.s5p]: payload=6168 B, bss=64 B, relocs=179, total=6916 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=160 B
+[PASS] Gate 3 [plugin:spktr.s5p]: payload=117952 B, bss=19252 B, relocs=1740, total=124944 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=600 B
+[PASS] Gate 3 [plugin:timelaps.s5p]: payload=8228 B, bss=124 B, relocs=311, total=9504 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=392 B
+[PASS] Gate 3 [plugin:v_patch.s5p]: payload=23488 B, bss=772 B, relocs=673, total=26212 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=192 B
+[PASS] Gate 3 [plugin:wfm.s5p]: payload=6640 B, bss=76 B, relocs=315, total=7932 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=88 B
+
+[SKIP] Gate 4 (Base ROM pack) & Gate 5 (QEMU firmware suites) skipped in --no-firmware mode
+
+========================================================================
+ GATES 1-3 PASSED (firmware-free CI mode) in 56.67s!
+   SD Core Runtime      : <clean-upstream-with-overlay>\out\S5_DK.BIN
+   SD Explicit Mods Dir : <clean-upstream-with-overlay>\out\mods
+========================================================================
